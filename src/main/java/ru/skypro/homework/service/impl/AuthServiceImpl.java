@@ -1,58 +1,66 @@
 package ru.skypro.homework.service.impl;
 
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.UserDetailsManager;
 import org.springframework.stereotype.Service;
 import ru.skypro.homework.dto.Register;
-import ru.skypro.homework.dto.Role;
+import ru.skypro.homework.entity.Role;
+import ru.skypro.homework.entity.UserEntity;
+import ru.skypro.homework.repository.UserRepository;
 import ru.skypro.homework.service.AuthService;
 
 @Service
+@RequiredArgsConstructor
+@Slf4j
 public class AuthServiceImpl implements AuthService {
 
-    private final UserDetailsManager manager;
+    private final UserRepository userRepository;
     private final PasswordEncoder encoder;
-
-    public AuthServiceImpl(UserDetailsManager manager,
-                           PasswordEncoder passwordEncoder) {
-        this.manager = manager;
-        this.encoder = passwordEncoder;
-    }
 
     @Override
     public boolean login(String userName, String password) {
-        if (!manager.userExists(userName)) {
-            return false;
-        }
-        UserDetails userDetails = manager.loadUserByUsername(userName);
-        return encoder.matches(password, userDetails.getPassword());
+        // findByEmail теперь возвращает Optional<UserEntity>
+        return userRepository.findByEmail(userName)
+                .filter(user -> encoder.matches(password, user.getPassword()))
+                .isPresent();
+
+        // Логика:
+        // 1. findByEmail(...) -> Optional<User>
+        // 2. .filter(...) -> проверяет пароль. Если пароль не подходит, Optional станет пустым.
+        // 3. .isPresent() -> возвращает true, если пользователь найден И пароль верный.
     }
 
     @Override
     public boolean register(Register register) {
-        if (manager.userExists(register.getUsername())) {
+        // Проверяем, существует ли пользователь. Используем isPresent() на Optional
+        if (userRepository.findByEmail(register.getUsername()).isPresent()) {
+            log.warn("Попытка регистрации существующего пользователя: {}", register.getUsername());
             return false;
         }
-        // 1. Преобразуем строку из DTO в наш Enum Role
+
         Role roleEnum;
         try {
             roleEnum = Role.valueOf(register.getRole().toUpperCase());
-            // toUpperCase() нужен, если фронтенд может прислать "user" вместо "USER"
         } catch (IllegalArgumentException e) {
-            // Обработка случая, когда передали несуществующую роль
-            throw new IllegalArgumentException("Неверная роль: " + register.getRole());
+            log.warn("Неверная роль при регистрации: {}", register.getRole());
+            return false;
         }
-        manager.createUser(
-                User.builder()
-                        .passwordEncoder(this.encoder::encode)
-                        .password(register.getPassword())
-                        .username(register.getUsername())
-                        // 2. Теперь безопасно вызываем .name() у enum
-                        .roles(roleEnum.name())
-                        .build());
-        return true;
-    }
 
+        UserEntity newUser = new UserEntity();
+        newUser.setEmail(register.getUsername());
+        newUser.setPassword(encoder.encode(register.getPassword()));
+        newUser.setRole(roleEnum);
+        newUser.setFirstName(register.getFirstName());
+        newUser.setLastName(register.getLastName());
+
+        try {
+            userRepository.save(newUser);
+            log.info("Пользователь успешно зарегистрирован: {}", newUser.getEmail());
+            return true;
+        } catch (Exception e) {
+            log.error("Ошибка при регистрации пользователя", e);
+            return false;
+        }
+    }
 }
