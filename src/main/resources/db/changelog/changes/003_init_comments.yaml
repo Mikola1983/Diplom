@@ -1,0 +1,46 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-init-comments
+      author: developer
+      changes:
+        - createTable:
+            tableName: comments
+            columns:
+              - column:
+                  name: pk
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: ad_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: author_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: text
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+        - addForeignKeyConstraint:
+            baseTableName: comments
+            baseColumnNames: ad_id
+            constraintName: fk_comments_ad
+            referencedTableName: ads
+            referencedColumnNames: pk
+        - addForeignKeyConstraint:
+            baseTableName: comments
+            baseColumnNames: author_id
+            constraintName: fk_comments_author
+            referencedTableName: users
+            referencedColumnNames: id
