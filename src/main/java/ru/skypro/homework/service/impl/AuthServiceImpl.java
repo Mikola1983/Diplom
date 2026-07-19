@@ -20,15 +20,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public boolean login(String userName, String password) {
-        // findByEmail теперь возвращает Optional<UserEntity>
-        return userRepository.findByEmail(userName)
-                .filter(user -> encoder.matches(password, user.getPassword()))
-                .isPresent();
-
-        // Логика:
-        // 1. findByEmail(...) -> Optional<User>
-        // 2. .filter(...) -> проверяет пароль. Если пароль не подходит, Optional станет пустым.
-        // 3. .isPresent() -> возвращает true, если пользователь найден И пароль верный.
+        return userRepository.findByEmail(userName).filter(user -> encoder.matches(password, user.getPassword())).isPresent();
     }
 
     @Override

@@ -30,18 +30,15 @@ public class UserController {
     @ApiResponse(responseCode = "401", description = "Unauthorized")
     @GetMapping("/me")
     public ResponseEntity<User> getMe() {
-        // Возвращаем пустой объект DTO согласно требованию скелета
-        return ResponseEntity.ok(new User());
+        return ResponseEntity.ok(userService.getMe());
     }
 
     @Operation(operationId = "updateUser", summary = "Обновление информации об авторизованном пользователе", tags = {"Пользователи"})
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = UpdateUser.class)))
     @ApiResponse(responseCode = "401", description = "Unauthorized")
     @PutMapping("/me")
-    public ResponseEntity<UpdateUser> updateMe(@RequestBody UpdateUser updateUser) {
-        // В реальной реализации здесь был бы вызов сервиса.
-        // Для скелета возвращаем переданный объект (или пустой, если требуется строго заглушка)
-        return ResponseEntity.ok(updateUser);
+    public ResponseEntity<User> updateMe(@RequestBody UpdateUser updateUser) {
+        return ResponseEntity.ok(userService.updateMe(updateUser));
     }
 
     @Operation(operationId = "setPassword", summary = "Обновление пароля", tags = {"Пользователи"})

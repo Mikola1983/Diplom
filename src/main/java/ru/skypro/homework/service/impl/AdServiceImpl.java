@@ -2,8 +2,11 @@ package ru.skypro.homework.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import ru.skypro.homework.dto.*;
@@ -22,6 +25,8 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.UUID;
 
+import static ru.skypro.homework.constants.AppConstants.IMAGE_UPLOAD_DIR;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -31,10 +36,7 @@ public class AdServiceImpl implements AdService {
     private final UserRepository userRepository;
     private final AdMapper adMapper;
     private final ExtendedAdMapper extendedAdMapper;
-
-    // Папка для хранения картинок.
-    // Лучше вынести это в application.properties
-    private static final String IMAGE_DIR = "uploads/ads";
+    private final String imageDir = IMAGE_UPLOAD_DIR;
 
     @Override
     public Ads getAllAds() {
@@ -51,9 +53,6 @@ public class AdServiceImpl implements AdService {
         if (auth == null || !auth.isAuthenticated()) {
             return new Ads();
         }
-
-        // findByEmail возвращает Optional.
-        // .orElseThrow выбросит исключение, если пользователя нет (хотя при валидной сессии такого быть не должно)
         UserEntity user = userRepository.findByEmail(auth.getName())
                 .orElseThrow(() -> new IllegalStateException("Пользователь не найден в БД"));
 
@@ -101,10 +100,25 @@ public class AdServiceImpl implements AdService {
 
     @Override
     public void removeAd(int id) {
-        AdEntity ad = adRepository.findById((long) id).orElse(null);
+        AdEntity ad = adRepository.findById((long) id)
+                .orElseThrow(() -> new IllegalArgumentException("Объявление не найдено"));
 
-        // Если есть картинка, удаляем файл с диска перед удалением записи из БД
-        if (ad != null && ad.getImage() != null) {
+        // ПРОВЕРКА БЕЗОПАСНОСТИ: Удалять может только автор
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new IllegalStateException("Требуется авторизация");
+        }
+        String currentUserEmail = auth.getName();
+
+        UserDetails currentUserDetails = (UserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        boolean isAdmin = currentUserDetails.getAuthorities().contains(new SimpleGrantedAuthority("ROLE_ADMIN"));
+
+        if (!isAdmin && !ad.getAuthor().getEmail().equals(currentUserDetails.getUsername())) {
+            log.warn("Попытка удаления чужого объявления ID: {} пользователем: {}", id, currentUserEmail);
+            throw new AccessDeniedException("Вы не можете удалять чужие объявления");
+        }
+
+        if (ad.getImage() != null) {
             deleteFile(ad.getImage());
         }
 
@@ -115,6 +129,24 @@ public class AdServiceImpl implements AdService {
     public Ad updateAd(int id, CreateOrUpdateAd adDto) {
         AdEntity entity = adRepository.findById((long) id)
                 .orElseThrow(() -> new IllegalArgumentException("Объявление не найдено"));
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new IllegalStateException("Требуется авторизация");
+        }
+
+        String currentUserEmail = auth.getName();
+        UserDetails currentUserDetails = (UserDetails) auth.getPrincipal();
+
+        // Проверка на админа
+        boolean isAdmin = currentUserDetails.getAuthorities().stream()
+                .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals("ROLE_ADMIN"));
+
+        // Разрешаем обновление, если это автор или это админ
+        if (!isAdmin && !entity.getAuthor().getEmail().equals(currentUserEmail)) {
+            log.warn("Попытка обновления чужого объявления ID: {} пользователем: {}", id, currentUserEmail);
+            throw new AccessDeniedException("Вы не можете обновлять чужие объявления");
+        }
 
         entity.setTitle(adDto.getTitle());
         entity.setPrice(adDto.getPrice());
@@ -144,7 +176,7 @@ public class AdServiceImpl implements AdService {
     // Сохраняем файл в директорию uploads/ads и возвращаем относительный путь.
     private String saveImage(MultipartFile file) {
         try {
-            Path dir = Paths.get(IMAGE_DIR);
+            Path dir = Paths.get(IMAGE_UPLOAD_DIR);
             if (!Files.exists(dir)) {
                 Files.createDirectories(dir);
             }
@@ -158,7 +190,7 @@ public class AdServiceImpl implements AdService {
             log.info("Картинка сохранена: {}", filePath.toAbsolutePath());
 
             // Возвращаем относительный путь (начинается со слэша)
-            return "/" + IMAGE_DIR + "/" + fileName;
+            return "/" + IMAGE_UPLOAD_DIR + "/" + fileName;
         } catch (IOException e) {
             log.error("Ошибка сохранения картинки", e);
             throw new RuntimeException("Не удалось сохранить изображение", e);

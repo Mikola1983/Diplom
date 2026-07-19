@@ -39,7 +39,6 @@ public class CommentController {
 
     @Operation(operationId = "deleteComment", summary = "Удаление комментария", tags = {"Комментарии"})
     @ApiResponse(responseCode = "200", description = "OK")
-    // В спецификации для deleteComment стоит 200, хотя обычно 204
     @DeleteMapping("/{commentId}")
     public ResponseEntity<?> deleteComment(@PathVariable int adId, @PathVariable int commentId) {
         commentService.deleteComment(adId, commentId);

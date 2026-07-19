@@ -56,10 +56,8 @@ public class AdController {
     @GetMapping("/{id}")
     public ResponseEntity<ExtendedAd> getAdById(@PathVariable int id) {
         ExtendedAd extendedAd = adService.getAdById(id);
-        if (extendedAd == null || extendedAd.getPk() == null) {
-            // В скелете getAdById возвращает объект с установленным PK,
-            // но если бы там была логика проверки, тут был бы NOT_FOUND.
-            // Оставляем как есть по логике скелета, формально это 200.
+        if (extendedAd == null) {
+            return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok(extendedAd);
     }

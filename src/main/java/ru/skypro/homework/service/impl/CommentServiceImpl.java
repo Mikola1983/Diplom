@@ -2,9 +2,12 @@ package ru.skypro.homework.service.impl;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import ru.skypro.homework.constants.AppConstants;
 import ru.skypro.homework.dto.*;
 import ru.skypro.homework.entity.AdEntity;
 import ru.skypro.homework.entity.CommentEntity;
@@ -65,7 +68,27 @@ public class CommentServiceImpl implements CommentService {
 
     @Override
     public void deleteComment(int adId, int commentId) {
-        // Можно добавить проверку прав: удалять может только автор или админ
+        CommentEntity entity = commentRepository.findById((long) commentId)
+                .orElseThrow(() -> new IllegalArgumentException("Комментарий не найден"));
+
+        // ПРОВЕРКА БЕЗОПАСНОСТИ
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new IllegalStateException("Требуется авторизация");
+        }
+        String currentUserEmail = auth.getName();
+        UserDetails currentUserDetails = (UserDetails) auth.getPrincipal();
+
+        // Проверка на админа
+        boolean isAdmin = currentUserDetails.getAuthorities().stream()
+                .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals(AppConstants.ROLE_ADMIN));
+
+        // Разрешаем, если это автор или это админ
+        if (!isAdmin && !entity.getAuthor().getEmail().equals(currentUserEmail)) {
+            log.warn("Попытка удаления/обновления чужого комментария ID: {} пользователем: {}", commentId, currentUserEmail);
+            throw new AccessDeniedException("Вы не можете удалять/обновлять чужие комментарии");
+        }
+
         commentRepository.deleteById((long) commentId);
     }
 
@@ -73,6 +96,24 @@ public class CommentServiceImpl implements CommentService {
     public Comment updateComment(int adId, int commentId, CreateOrUpdateComment commentDto) {
         CommentEntity entity = commentRepository.findById((long) commentId)
                 .orElseThrow(() -> new IllegalArgumentException("Комментарий не найден"));
+
+        // ПРОВЕРКА БЕЗОПАСНОСТИ: Обновлять может только автор комментария
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new IllegalStateException("Требуется авторизация");
+        }
+        String currentUserEmail = auth.getName();
+        UserDetails currentUserDetails = (UserDetails) auth.getPrincipal();
+
+        // Проверка на админа
+        boolean isAdmin = currentUserDetails.getAuthorities().stream()
+                .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals(AppConstants.ROLE_ADMIN));
+
+        // Разрешаем, если это автор или это админ
+        if (!isAdmin && !entity.getAuthor().getEmail().equals(currentUserEmail)) {
+            log.warn("Попытка удаления/обновления чужого комментария ID: {} пользователем: {}", commentId, currentUserEmail);
+            throw new AccessDeniedException("Вы не можете удалять/обновлять чужие комментарии");
+        }
 
         entity.setText(commentDto.getText());
         CommentEntity updated = commentRepository.save(entity);

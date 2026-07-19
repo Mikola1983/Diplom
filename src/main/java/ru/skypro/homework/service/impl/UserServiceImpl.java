@@ -6,6 +6,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import ru.skypro.homework.constants.AppConstants;
 import ru.skypro.homework.dto.NewPassword;
 import ru.skypro.homework.dto.UpdateUser;
 import ru.skypro.homework.dto.User;
@@ -66,14 +67,24 @@ public class UserServiceImpl implements UserService {
     @Override
     public void setPassword(NewPassword newPassword) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+
+        // Проверка на наличие аутентификации
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new IllegalStateException("Пользователь не авторизован");
+        }
+
         String email = authentication.getName();
 
-        UserEntity userEntity = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalStateException("Пользователь не найден"));
+        // Дополнительная страховка: если getName() вдруг вернул null (крайний случай)
+        if (email == null || email.isBlank()) {
+            throw new IllegalStateException("Некорректные данные аутентификации");
+        }
 
-        // Проверка текущего пароля
+        UserEntity userEntity = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalStateException("Пользователь не найден в БД"));
+
         if (!passwordEncoder.matches(newPassword.getCurrentPassword(), userEntity.getPassword())) {
-            throw new IllegalArgumentException("Неверный текущий пароль");
+            throw new IllegalArgumentException(AppConstants.ERROR_INVALID_CURRENT_PASSWORD);
         }
 
         userEntity.setPassword(passwordEncoder.encode(newPassword.getNewPassword()));

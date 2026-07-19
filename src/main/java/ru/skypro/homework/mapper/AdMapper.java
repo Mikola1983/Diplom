@@ -9,7 +9,7 @@ import ru.skypro.homework.entity.AdEntity;
 public interface AdMapper {
 
     @Mapping(source = "pk", target = "pk")
-    @Mapping(source = "author.id", target = "author") // AdDTO.author это Integer ID автора
+    @Mapping(source = "author.id", target = "author")
     @Mapping(source = "image", target = "image")
     Ad toDto(AdEntity entity);
 }
