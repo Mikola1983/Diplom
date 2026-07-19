@@ -81,7 +81,7 @@ public class AdServiceImpl implements AdService {
         newAd.setAuthor(author);
 
         if (imageFile != null && !imageFile.isEmpty()) {
-            String filePath = saveImage(imageFile);
+            String filePath = saveImage(imageFile, "ads");
             newAd.setImage(filePath);
         }
 
@@ -167,16 +167,16 @@ public class AdServiceImpl implements AdService {
                 deleteFile(entity.getImage());
             }
 
-            String newPath = saveImage(imageFile);
+            String newPath = saveImage(imageFile, "ads");
             entity.setImage(newPath);
             adRepository.save(entity);
         }
     }
 
     // Сохраняем файл в директорию uploads/ads и возвращаем относительный путь.
-    private String saveImage(MultipartFile file) {
+    private String saveImage(MultipartFile file, String subFolder) {
         try {
-            Path dir = Paths.get(IMAGE_UPLOAD_DIR);
+            Path dir = Paths.get(IMAGE_UPLOAD_DIR, subFolder);
             if (!Files.exists(dir)) {
                 Files.createDirectories(dir);
             }
@@ -190,7 +190,7 @@ public class AdServiceImpl implements AdService {
             log.info("Картинка сохранена: {}", filePath.toAbsolutePath());
 
             // Возвращаем относительный путь (начинается со слэша)
-            return "/" + IMAGE_UPLOAD_DIR + "/" + fileName;
+            return "/" + IMAGE_UPLOAD_DIR + "/" + subFolder + "/" + fileName;
         } catch (IOException e) {
             log.error("Ошибка сохранения картинки", e);
             throw new RuntimeException("Не удалось сохранить изображение", e);

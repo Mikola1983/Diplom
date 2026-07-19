@@ -6,6 +6,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 import ru.skypro.homework.constants.AppConstants;
 import ru.skypro.homework.dto.NewPassword;
 import ru.skypro.homework.dto.UpdateUser;
@@ -15,7 +16,12 @@ import ru.skypro.homework.mapper.UserMapper;
 import ru.skypro.homework.repository.UserRepository;
 import ru.skypro.homework.service.UserService;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -92,24 +98,35 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    public void updateImage(byte[] imageBytes) {
+    public void uploadAvatar(MultipartFile imageFile) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         String email = authentication.getName();
 
         UserEntity userEntity = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("Пользователь не найден"));
 
-        // В реальном проекте здесь было бы сохранение файла в папку и запись пути в БД
-        // Для примера сохраняем байты как строку (Base64) или просто заглушку пути
-        // Так как в DTO поле image - это String (путь), а в Entity тоже String (image_path)
-        // Мы должны сохранить путь к файлу.
-        // Эмуляция сохранения:
-        String fakePath = "/images/users/" + System.currentTimeMillis() + ".jpg";
-        userEntity.setImage(fakePath);
+        try {
+            // Сохраняем файл в папку uploads/users
+            Path dir = Paths.get(AppConstants.IMAGE_UPLOAD_DIR, "users");
+            if (!Files.exists(dir)) {
+                Files.createDirectories(dir);
+            }
 
-        // Здесь должна быть логика записи байтов в файловую систему
-        log.info("Image bytes received for user {}. Path will be saved: {}", email, fakePath);
+            String fileName = UUID.randomUUID().toString() + "_" + imageFile.getOriginalFilename();
+            Path filePath = dir.resolve(fileName);
 
-        userRepository.save(userEntity);
+            imageFile.transferTo(filePath);
+
+            // Сохраняем относительный путь в БД
+            String relativePath = "/" + AppConstants.IMAGE_UPLOAD_DIR + "/users/" + fileName;
+            userEntity.setImage(relativePath);
+
+            userRepository.save(userEntity);
+            log.info("Аватар пользователя {} обновлен: {}", email, relativePath);
+
+        } catch (IOException e) {
+            log.error("Ошибка при загрузке аватара", e);
+            throw new RuntimeException("Не удалось загрузить аватар", e);
+        }
     }
 }

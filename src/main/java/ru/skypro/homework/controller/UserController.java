@@ -38,7 +38,7 @@ public class UserController {
     @ApiResponse(responseCode = "401", description = "Unauthorized")
     @PutMapping("/me")
     public ResponseEntity<User> updateMe(@RequestBody UpdateUser updateUser) {
-        return ResponseEntity.ok(userService.updateMe(updateUser));
+            return ResponseEntity.ok(userService.updateMe(updateUser));
     }
 
     @Operation(operationId = "setPassword", summary = "Обновление пароля", tags = {"Пользователи"})
@@ -56,13 +56,13 @@ public class UserController {
     @ApiResponse(responseCode = "401", description = "Unauthorized")
     @PutMapping(value = "/me/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> updateUserImage(@RequestPart("image") MultipartFile imageFile) {
-        // Конвертируем MultipartFile в byte[] для передачи в сервис
         try {
-            userService.updateImage(imageFile.getBytes());
+            // Вызываем метод сервиса
+            userService.uploadAvatar(imageFile);
             return ResponseEntity.ok().build();
         } catch (Exception e) {
             log.error("Ошибка загрузки аватара", e);
-            return ResponseEntity.status(500).build();
+            return ResponseEntity.status(500).body("Ошибка загрузки файла: " + e.getMessage());
         }
     }
 }
