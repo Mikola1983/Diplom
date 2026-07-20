@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 @Slf4j
+@CrossOrigin(origins = "http://localhost:3000")
 @RestController
 @RequestMapping("/ads")
 @RequiredArgsConstructor
@@ -23,6 +24,11 @@ public class AdController {
 
     private final AdService adService;
 
+    /**
+     * Получает список всех объявлений, доступных в системе.
+     *
+     * @return ResponseEntity с объектом {@link Ads}, содержащим общее количество и список объявлений.
+     */
     @Operation(operationId = "getAllAds", summary = "Получение всех объявлений", tags = {"Объявления"})
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = Ads.class)))
     @GetMapping
@@ -30,6 +36,12 @@ public class AdController {
         return ResponseEntity.ok(adService.getAllAds());
     }
 
+    /**
+     * Получает список объявлений, созданных авторизованным пользователем.
+     * Требует наличия валидной сессии аутентификации.
+     *
+     * @return ResponseEntity с объектом {@link Ads}, содержащим объявления текущего пользователя.
+     */
     @Operation(operationId = "getAdsMe", summary = "Получение объявлений авторизованного пользователя", tags = {"Объявления"})
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = Ads.class)))
     @ApiResponse(responseCode = "401", description = "Unauthorized")
@@ -38,6 +50,15 @@ public class AdController {
         return ResponseEntity.ok(adService.getMyAds());
     }
 
+    /**
+     * Создает новое объявление.
+     * Поддерживает загрузку изображения вместе с данными объявления через multipart/form-data.
+     * Поле изображения является необязательным.
+     *
+     * @param adDto     Объект {@link CreateOrUpdateAd} с данными объявления (заголовок, цена, описание).
+     * @param imageFile Опциональный файл изображения объявления.
+     * @return ResponseEntity со статусом 201 Created и объектом созданного объявления {@link Ad}.
+     */
     @Operation(operationId = "addAd", summary = "Добавление объявления", tags = {"Объявления"})
     @ApiResponse(responseCode = "201", description = "Created", content = @Content(schema = @Schema(implementation = Ad.class)))
     @ApiResponse(responseCode = "401", description = "Unauthorized")
@@ -50,6 +71,13 @@ public class AdController {
         return ResponseEntity.status(201).body(createdAd);
     }
 
+    /**
+     * Получает детальную информацию об объявлении по его идентификатору.
+     * Возвращает расширенные данные, включая информацию об авторе объявления.
+     *
+     * @param id Идентификатор объявления.
+     * @return ResponseEntity с объектом {@link ExtendedAd} или 404 Not Found, если объявление не найдено.
+     */
     @Operation(operationId = "getAds", summary = "Получение информации об объявлении", tags = {"Объявления"})
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = ExtendedAd.class)))
     @ApiResponse(responseCode = "404", description = "Not found")
@@ -62,6 +90,14 @@ public class AdController {
         return ResponseEntity.ok(extendedAd);
     }
 
+    /**
+     * Удаляет объявление по его идентификатору.
+     * Операция доступна только автору объявления или администратору.
+     * При удалении также производится очистка файла изображения с диска.
+     *
+     * @param id Идентификатор удаляемого объявления.
+     * @return ResponseEntity со статусом 204 No Content.
+     */
     @Operation(operationId = "removeAd", summary = "Удаление объявления", tags = {"Объявления"})
     @ApiResponse(responseCode = "204", description = "No Content")
     @ApiResponse(responseCode = "404", description = "Not found")
@@ -71,6 +107,15 @@ public class AdController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Обновляет информацию об существующем объявлении.
+     * Позволяет изменить заголовок, цену и описание.
+     * Доступ к обновлению имеют только автор объявления или администратор.
+     *
+     * @param id    Идентификатор обновляемого объявления.
+     * @param adDto Объект {@link CreateOrUpdateAd} с новыми данными объявления.
+     * @return ResponseEntity с обновленным объектом {@link Ad} или 404 Not Found.
+     */
     @Operation(operationId = "updateAds", summary = "Обновление информации об объявлении", tags = {"Объявления"})
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = Ad.class)))
     @PutMapping("/{id}")
@@ -79,6 +124,16 @@ public class AdController {
         return ResponseEntity.ok(updatedAd);
     }
 
+    /**
+     * Обновляет изображение объявления.
+     * Загружает новый файл изображения и заменяет им старое.
+     * Старый файл автоматически удаляется с диска при наличии.
+     * Доступ к обновлению изображения имеют только автор объявления или администратор.
+     *
+     * @param id        Идентификатор объявления, для которого обновляется изображение.
+     * @param imageFile Файл нового изображения.
+     * @return ResponseEntity со статусом 200 OK.
+     */
     @Operation(operationId = "updateImage", summary = "Обновление картинки объявления", tags = {"Объявления"})
     @ApiResponse(responseCode = "200", description = "OK")
     @PutMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

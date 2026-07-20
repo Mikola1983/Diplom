@@ -31,6 +31,13 @@ public class CommentServiceImpl implements CommentService {
     private final UserRepository userRepository;
     private final CommentMapper commentMapper;
 
+    /**
+     * Получает список комментариев для конкретного объявления.
+     * Формирует объект Comments, содержащий общее количество и список результатов.
+     *
+     * @param adId идентификатор объявления.
+     * @return объект Comments с данными комментариев.
+     */
     @Override
     public Comments getCommentsByAdId(int adId) {
         List<CommentEntity> entities = commentRepository.findByAdPk((long) adId);
@@ -43,6 +50,16 @@ public class CommentServiceImpl implements CommentService {
         return commentsDto;
     }
 
+    /**
+     * Добавляет новый комментарий к объявлению.
+     * Требует авторизации. Комментарий может оставить только авторизованный пользователь.
+     *
+     * @param adId       идентификатор объявления, к которому добавляется комментарий.
+     * @param commentDto данные комментария (текст).
+     * @return созданный объект Comment.
+     * @throws IllegalStateException    если пользователь не авторизован.
+     * @throws IllegalArgumentException если объявление не найдено.
+     */
     @Override
     public Comment addComment(int adId, CreateOrUpdateComment commentDto) {
         AdEntity adEntity = adRepository.findById((long) adId)
@@ -66,12 +83,20 @@ public class CommentServiceImpl implements CommentService {
         return commentMapper.toDto(saved);
     }
 
+    /**
+     * Удаляет комментарий.
+     * Доступ к удалению имеют только автор комментария или администратор системы.
+     *
+     * @param adId      идентификатор объявления (для контекста безопасности).
+     * @param commentId идентификатор удаляемого комментария.
+     * @throws AccessDeniedException    если пользователь не является автором или администратором.
+     * @throws IllegalArgumentException если комментарий не найден.
+     */
     @Override
     public void deleteComment(int adId, int commentId) {
         CommentEntity entity = commentRepository.findById((long) commentId)
                 .orElseThrow(() -> new IllegalArgumentException("Комментарий не найден"));
 
-        // ПРОВЕРКА БЕЗОПАСНОСТИ
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             throw new IllegalStateException("Требуется авторизация");
@@ -79,25 +104,32 @@ public class CommentServiceImpl implements CommentService {
         String currentUserEmail = auth.getName();
         UserDetails currentUserDetails = (UserDetails) auth.getPrincipal();
 
-        // Проверка на админа
         boolean isAdmin = currentUserDetails.getAuthorities().stream()
                 .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals(AppConstants.ROLE_ADMIN));
 
-        // Разрешаем, если это автор или это админ
         if (!isAdmin && !entity.getAuthor().getEmail().equals(currentUserEmail)) {
             log.warn("Попытка удаления/обновления чужого комментария ID: {} пользователем: {}", commentId, currentUserEmail);
             throw new AccessDeniedException("Вы не можете удалять/обновлять чужие комментарии");
         }
-
         commentRepository.deleteById((long) commentId);
     }
 
+    /**
+     * Обновляет текст существующего комментария.
+     * Доступ к обновлению имеют только автор комментария или администратор системы.
+     *
+     * @param adId       идентификатор объявления.
+     * @param commentId  идентификатор обновляемого комментария.
+     * @param commentDto новые данные комментария.
+     * @return обновленный объект Comment.
+     * @throws AccessDeniedException    если пользователь не является автором или администратором.
+     * @throws IllegalArgumentException если комментарий не найден.
+     */
     @Override
     public Comment updateComment(int adId, int commentId, CreateOrUpdateComment commentDto) {
         CommentEntity entity = commentRepository.findById((long) commentId)
                 .orElseThrow(() -> new IllegalArgumentException("Комментарий не найден"));
 
-        // ПРОВЕРКА БЕЗОПАСНОСТИ: Обновлять может только автор комментария
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             throw new IllegalStateException("Требуется авторизация");
@@ -105,16 +137,13 @@ public class CommentServiceImpl implements CommentService {
         String currentUserEmail = auth.getName();
         UserDetails currentUserDetails = (UserDetails) auth.getPrincipal();
 
-        // Проверка на админа
         boolean isAdmin = currentUserDetails.getAuthorities().stream()
                 .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals(AppConstants.ROLE_ADMIN));
 
-        // Разрешаем, если это автор или это админ
         if (!isAdmin && !entity.getAuthor().getEmail().equals(currentUserEmail)) {
             log.warn("Попытка удаления/обновления чужого комментария ID: {} пользователем: {}", commentId, currentUserEmail);
             throw new AccessDeniedException("Вы не можете удалять/обновлять чужие комментарии");
         }
-
         entity.setText(commentDto.getText());
         CommentEntity updated = commentRepository.save(entity);
         return commentMapper.toDto(updated);

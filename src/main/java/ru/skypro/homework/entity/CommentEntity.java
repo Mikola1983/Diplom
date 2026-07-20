@@ -3,14 +3,17 @@ package ru.skypro.homework.entity;
 import javax.persistence.*;
 
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.Instant;
+import java.util.Objects;
 
 @Entity
 @Table(name = "comments")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class CommentEntity {
@@ -36,5 +39,27 @@ public class CommentEntity {
     @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof CommentEntity)) return false;
+        CommentEntity that = (CommentEntity) o;
+        return Objects.equals(pk, that.pk);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(pk);
+    }
+
+    @Override
+    public String toString() {
+        return "CommentEntity{" +
+                "pk=" + pk +
+                ", text='" + text + '\'' +
+                ", createdAt=" + createdAt +
+                '}';
     }
 }

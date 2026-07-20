@@ -32,6 +32,12 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final UserMapper userMapper;
 
+    /**
+     * Получает информацию об авторизованном пользователе.
+     *
+     * @return DTO объекта пользователя.
+     * @throws IllegalStateException если пользователь не авторизован или не найден в базе данных.
+     */
     @Override
     public User getMe() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -39,7 +45,7 @@ public class UserServiceImpl implements UserService {
             throw new IllegalStateException("Пользователь не авторизован");
         }
 
-        String email = authentication.getName(); // В конфигурации логин - это email
+        String email = authentication.getName();
 
         Optional<UserEntity> userEntityOpt = userRepository.findByEmail(email);
 
@@ -47,6 +53,14 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new IllegalStateException("Пользователь не найден в БД"));
     }
 
+    /**
+     * Обновляет информацию об авторизованном пользователе (имя, фамилия, телефон).
+     * Обновляются только те поля, которые переданы в запросе и не равны null.
+     *
+     * @param updateUser объект с новыми данными пользователя.
+     * @return обновленный DTO объекта пользователя.
+     * @throws IllegalStateException если пользователь не найден в базе данных.
+     */
     @Override
     public User updateMe(UpdateUser updateUser) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -55,7 +69,6 @@ public class UserServiceImpl implements UserService {
         UserEntity userEntity = userRepository.findByEmail(email)
                 .orElseThrow(() -> new IllegalStateException("Пользователь не найден"));
 
-        // Обновляем только переданные поля
         if (updateUser.getFirstName() != null) {
             userEntity.setFirstName(updateUser.getFirstName());
         }
@@ -70,18 +83,24 @@ public class UserServiceImpl implements UserService {
         return userMapper.toDto(updatedEntity);
     }
 
+    /**
+     * Устанавливает новый пароль для авторизованного пользователя.
+     * Выполняет проверку текущего пароля перед обновлением.
+     *
+     * @param newPassword объект, содержащий текущий и новый пароль.
+     * @throws IllegalStateException    если пользователь не авторизован.
+     * @throws IllegalArgumentException если текущий пароль неверен.
+     */
     @Override
     public void setPassword(NewPassword newPassword) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
-        // Проверка на наличие аутентификации
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new IllegalStateException("Пользователь не авторизован");
         }
 
         String email = authentication.getName();
 
-        // Дополнительная страховка: если getName() вдруг вернул null (крайний случай)
         if (email == null || email.isBlank()) {
             throw new IllegalStateException("Некорректные данные аутентификации");
         }
@@ -97,6 +116,14 @@ public class UserServiceImpl implements UserService {
         userRepository.save(userEntity);
     }
 
+    /**
+     * Загружает и сохраняет аватар пользователя.
+     * Файл сохраняется в директорию uploads/users с уникальным именем.
+     * Путь к файлу сохраняется в базе данных.
+     *
+     * @param imageFile загружаемый файл изображения.
+     * @throws RuntimeException если произошла ошибка при сохранении файла.
+     */
     @Override
     public void uploadAvatar(MultipartFile imageFile) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
@@ -106,7 +133,6 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new IllegalStateException("Пользователь не найден"));
 
         try {
-            // Сохраняем файл в папку uploads/users
             Path dir = Paths.get(AppConstants.IMAGE_UPLOAD_DIR, "users");
             if (!Files.exists(dir)) {
                 Files.createDirectories(dir);
@@ -117,7 +143,6 @@ public class UserServiceImpl implements UserService {
 
             imageFile.transferTo(filePath);
 
-            // Сохраняем относительный путь в БД
             String relativePath = "/" + AppConstants.IMAGE_UPLOAD_DIR + "/users/" + fileName;
             userEntity.setImage(relativePath);
 

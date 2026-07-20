@@ -18,14 +18,15 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder encoder;
 
-    @Override
-    public boolean login(String userName, String password) {
-        return userRepository.findByEmail(userName).filter(user -> encoder.matches(password, user.getPassword())).isPresent();
-    }
-
+    /**
+     * Регистрирует нового пользователя в системе.
+     * Проверяет уникальность email, определяет роль (по умолчанию USER), хеширует пароль.
+     *
+     * @param register объект с данными для регистрации (логин, пароль, имя, фамилия и т.д.).
+     * @return true, если регистрация прошла успешно; false, если пользователь уже существует или произошла ошибка.
+     */
     @Override
     public boolean register(Register register) {
-        // Проверяем, существует ли пользователь. Используем isPresent() на Optional
         if (userRepository.findByEmail(register.getUsername()).isPresent()) {
             log.warn("Попытка регистрации существующего пользователя: {}", register.getUsername());
             return false;
@@ -35,8 +36,8 @@ public class AuthServiceImpl implements AuthService {
         try {
             roleEnum = Role.valueOf(register.getRole().toUpperCase());
         } catch (IllegalArgumentException e) {
-            log.warn("Неверная роль при регистрации: {}", register.getRole());
-            return false;
+            roleEnum = Role.USER;
+            log.info("Роль не указана или неверна для пользователя {}, установлена ROLE_USER", register.getUsername());
         }
 
         UserEntity newUser = new UserEntity();
@@ -45,6 +46,7 @@ public class AuthServiceImpl implements AuthService {
         newUser.setRole(roleEnum);
         newUser.setFirstName(register.getFirstName());
         newUser.setLastName(register.getLastName());
+        newUser.setPhone(register.getPhone());
 
         try {
             userRepository.save(newUser);

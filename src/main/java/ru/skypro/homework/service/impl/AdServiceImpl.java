@@ -38,6 +38,11 @@ public class AdServiceImpl implements AdService {
     private final ExtendedAdMapper extendedAdMapper;
     private final String imageDir = IMAGE_UPLOAD_DIR;
 
+    /**
+     * Получает список всех объявлений из базы данных.
+     *
+     * @return объект {@link Ads}, содержащий общее количество объявлений и список их кратких представлений
+     */
     @Override
     public Ads getAllAds() {
         List<AdEntity> entities = adRepository.findAll();
@@ -47,6 +52,12 @@ public class AdServiceImpl implements AdService {
         return adsDto;
     }
 
+    /**
+     * Получает список объявлений, созданных текущим авторизованным пользователем.
+     * Если пользователь не авторизован, возвращается пустой список.
+     *
+     * @return объект {@link Ads}, содержащий количество и список объявлений текущего пользователя
+     */
     @Override
     public Ads getMyAds() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -64,6 +75,15 @@ public class AdServiceImpl implements AdService {
         return adsDto;
     }
 
+    /**
+     * Создает новое объявление от имени текущего авторизованного пользователя.
+     * Поддерживает загрузку изображения вместе с данными объявления.
+     *
+     * @param adDto     объект с данными объявления ({@link CreateOrUpdateAd})
+     * @param imageFile файл изображения (может быть null)
+     * @return созданный объект объявления в формате DTO ({@link Ad})
+     * @throws IllegalStateException если пользователь не авторизован
+     */
     @Override
     public Ad addAd(CreateOrUpdateAd adDto, MultipartFile imageFile) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -89,21 +109,37 @@ public class AdServiceImpl implements AdService {
         return adMapper.toDto(saved);
     }
 
+    /**
+     * Получает детальную информацию об объявлении по его идентификатору.
+     * Использует JOIN FETCH для загрузки данных автора, чтобы избежать проблемы N+1 запросов.
+     *
+     * @param id идентификатор объявления
+     * @return расширенный объект объявления ({@link ExtendedAd})
+     * @throws IllegalArgumentException если объявление с указанным ID не найдено
+     */
     @Override
     public ExtendedAd getAdById(int id) {
-        // Используем кастомный запрос с JOIN FETCH, чтобы избежать N+1 проблемы при загрузке автора
         AdEntity entity = adRepository.findWithAuthorById((long) id)
                 .orElseThrow(() -> new IllegalArgumentException("Объявление с ID " + id + " не найдено"));
 
         return extendedAdMapper.toDto(entity);
     }
 
+    /**
+     * Удаляет объявление по его идентификатору.
+     * Проверка прав доступа: удалять может только автор объявления или администратор.
+     * При удалении также удаляется файл изображения с диска, если он существует.
+     *
+     * @param id идентификатор удаляемого объявления
+     * @throws IllegalArgumentException если объявление не найдено
+     * @throws AccessDeniedException    если у текущего пользователя нет прав на удаление
+     * @throws IllegalStateException    если пользователь не авторизован
+     */
     @Override
     public void removeAd(int id) {
         AdEntity ad = adRepository.findById((long) id)
                 .orElseThrow(() -> new IllegalArgumentException("Объявление не найдено"));
 
-        // ПРОВЕРКА БЕЗОПАСНОСТИ: Удалять может только автор
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             throw new IllegalStateException("Требуется авторизация");
@@ -125,6 +161,17 @@ public class AdServiceImpl implements AdService {
         adRepository.deleteById((long) id);
     }
 
+    /**
+     * Обновляет информацию об объявлении.
+     * Проверка прав доступа: обновлять может только автор объявления или администратор.
+     *
+     * @param id    идентификатор обновляемого объявления
+     * @param adDto объект с новыми данными объявления ({@link CreateOrUpdateAd})
+     * @return обновленный объект объявления в формате DTO ({@link Ad})
+     * @throws IllegalArgumentException если объявление не найдено
+     * @throws AccessDeniedException    если у текущего пользователя нет прав на обновление
+     * @throws IllegalStateException    если пользователь не авторизован
+     */
     @Override
     public Ad updateAd(int id, CreateOrUpdateAd adDto) {
         AdEntity entity = adRepository.findById((long) id)
@@ -138,11 +185,9 @@ public class AdServiceImpl implements AdService {
         String currentUserEmail = auth.getName();
         UserDetails currentUserDetails = (UserDetails) auth.getPrincipal();
 
-        // Проверка на админа
         boolean isAdmin = currentUserDetails.getAuthorities().stream()
                 .anyMatch(grantedAuthority -> grantedAuthority.getAuthority().equals("ROLE_ADMIN"));
 
-        // Разрешаем обновление, если это автор или это админ
         if (!isAdmin && !entity.getAuthor().getEmail().equals(currentUserEmail)) {
             log.warn("Попытка обновления чужого объявления ID: {} пользователем: {}", id, currentUserEmail);
             throw new AccessDeniedException("Вы не можете обновлять чужие объявления");
@@ -156,13 +201,19 @@ public class AdServiceImpl implements AdService {
         return adMapper.toDto(updated);
     }
 
+    /**
+     * Обновляет изображение объявления.
+     * Старая картинка удаляется с диска перед сохранением новой.
+     *
+     * @param id        идентификатор объявления
+     * @param imageFile файл нового изображения
+     */
     @Override
     public void updateAdImage(int id, MultipartFile imageFile) {
         AdEntity entity = adRepository.findById((long) id)
                 .orElseThrow(() -> new IllegalArgumentException("Объявление не найдено"));
 
         if (imageFile != null && !imageFile.isEmpty()) {
-            // Удаляем старую картинку, если она была
             if (entity.getImage() != null) {
                 deleteFile(entity.getImage());
             }
@@ -173,7 +224,15 @@ public class AdServiceImpl implements AdService {
         }
     }
 
-    // Сохраняем файл в директорию uploads/ads и возвращаем относительный путь.
+    /**
+     * Сохраняет файл изображения в директорию uploads и возвращает относительный путь к нему.
+     * Генерирует уникальное имя файла на основе UUID.
+     *
+     * @param file      файл изображения ({@link MultipartFile})
+     * @param subFolder подпапка внутри директории загрузки (например, "ads" или "users")
+     * @return относительный путь к сохраненному файлу в формате "/uploads/{subFolder}/{filename}"
+     * @throws RuntimeException если произошла ошибка при сохранении файла
+     */
     private String saveImage(MultipartFile file, String subFolder) {
         try {
             Path dir = Paths.get(IMAGE_UPLOAD_DIR, subFolder);
@@ -181,7 +240,6 @@ public class AdServiceImpl implements AdService {
                 Files.createDirectories(dir);
             }
 
-            // Генерируем уникальное имя файла
             String fileName = UUID.randomUUID().toString() + "_" + file.getOriginalFilename();
             Path filePath = dir.resolve(fileName);
 
@@ -189,7 +247,6 @@ public class AdServiceImpl implements AdService {
 
             log.info("Картинка сохранена: {}", filePath.toAbsolutePath());
 
-            // Возвращаем относительный путь (начинается со слэша)
             return "/" + IMAGE_UPLOAD_DIR + "/" + subFolder + "/" + fileName;
         } catch (IOException e) {
             log.error("Ошибка сохранения картинки", e);
@@ -197,11 +254,16 @@ public class AdServiceImpl implements AdService {
         }
     }
 
-    // Удаляем файл с диска по относительному пути. Путь в БД хранится как "/uploads/ads/file.jpg"
+    /**
+     * Удаляет файл изображения с диска по указанному относительному пути.
+     * Путь в БД хранится в формате "/uploads/ads/file.jpg".
+     * Метод безопасен: не выбрасывает исключение, если файл уже удален или не существует.
+     *
+     * @param imagePath относительный путь к файлу изображения
+     */
     private void deleteFile(String imagePath) {
         if (imagePath == null) return;
         try {
-            // Убираем ведущий слэш для корректного формирования пути, если он есть
             String cleanPath = imagePath.startsWith("/") ? imagePath.substring(1) : imagePath;
             Path path = Paths.get(cleanPath);
 
@@ -211,7 +273,6 @@ public class AdServiceImpl implements AdService {
             }
         } catch (IOException e) {
             log.warn("Не удалось удалить старый файл с диска: {}", imagePath, e);
-            // Не выбрасываем исключение, чтобы не ломать процесс обновления, если файл уже удален
         }
     }
 }

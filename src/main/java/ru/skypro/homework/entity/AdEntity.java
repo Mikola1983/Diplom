@@ -3,21 +3,26 @@ package ru.skypro.homework.entity;
 import javax.persistence.*;
 
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 
 @Entity
 @Table(name = "ads")
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 public class AdEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long pk; // Используем pk как в DTO
+    private Long pk;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "author_id", nullable = false)
@@ -43,6 +48,32 @@ public class AdEntity {
         createdAt = Instant.now();
     }
 
+    /**
+     * Коллекция комментариев, относящихся к данному объявлению.
+     * Связь один-ко-многим. Инициализируется пустым HashSet.
+     */
     @OneToMany(mappedBy = "ad", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
-    private java.util.Set<CommentEntity> comments = new java.util.HashSet<>();
+    private Set<CommentEntity> comments = new HashSet<>();
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof AdEntity)) return false;
+        AdEntity ad = (AdEntity) o;
+        return Objects.equals(pk, ad.pk);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(pk);
+    }
+
+    @Override
+    public String toString() {
+        return "AdEntity{" +
+                "pk=" + pk +
+                ", title='" + title + '\'' +
+                ", price=" + price +
+                '}';
+    }
 }
