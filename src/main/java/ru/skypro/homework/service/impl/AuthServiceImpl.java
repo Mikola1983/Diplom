@@ -1,47 +1,60 @@
 package ru.skypro.homework.service.impl;
 
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.UserDetailsManager;
 import org.springframework.stereotype.Service;
 import ru.skypro.homework.dto.Register;
+import ru.skypro.homework.entity.Role;
+import ru.skypro.homework.entity.UserEntity;
+import ru.skypro.homework.repository.UserRepository;
 import ru.skypro.homework.service.AuthService;
 
 @Service
+@RequiredArgsConstructor
+@Slf4j
 public class AuthServiceImpl implements AuthService {
 
-    private final UserDetailsManager manager;
+    private final UserRepository userRepository;
     private final PasswordEncoder encoder;
 
-    public AuthServiceImpl(UserDetailsManager manager,
-                           PasswordEncoder passwordEncoder) {
-        this.manager = manager;
-        this.encoder = passwordEncoder;
-    }
-
-    @Override
-    public boolean login(String userName, String password) {
-        if (!manager.userExists(userName)) {
-            return false;
-        }
-        UserDetails userDetails = manager.loadUserByUsername(userName);
-        return encoder.matches(password, userDetails.getPassword());
-    }
-
+    /**
+     * Регистрирует нового пользователя в системе.
+     * Проверяет уникальность email, определяет роль (по умолчанию USER), хеширует пароль.
+     *
+     * @param register объект с данными для регистрации (логин, пароль, имя, фамилия и т.д.).
+     * @return true, если регистрация прошла успешно; false, если пользователь уже существует или произошла ошибка.
+     */
     @Override
     public boolean register(Register register) {
-        if (manager.userExists(register.getUsername())) {
+        if (userRepository.findByEmail(register.getUsername()).isPresent()) {
+            log.warn("Попытка регистрации существующего пользователя: {}", register.getUsername());
             return false;
         }
-        manager.createUser(
-                User.builder()
-                        .passwordEncoder(this.encoder::encode)
-                        .password(register.getPassword())
-                        .username(register.getUsername())
-                        .roles(register.getRole().name())
-                        .build());
-        return true;
-    }
 
+        Role roleEnum;
+        try {
+            roleEnum = Role.valueOf(register.getRole().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            roleEnum = Role.USER;
+            log.info("Роль не указана или неверна для пользователя {}, установлена ROLE_USER", register.getUsername());
+        }
+
+        UserEntity newUser = new UserEntity();
+        newUser.setEmail(register.getUsername());
+        newUser.setPassword(encoder.encode(register.getPassword()));
+        newUser.setRole(roleEnum);
+        newUser.setFirstName(register.getFirstName());
+        newUser.setLastName(register.getLastName());
+        newUser.setPhone(register.getPhone());
+
+        try {
+            userRepository.save(newUser);
+            log.info("Пользователь успешно зарегистрирован: {}", newUser.getEmail());
+            return true;
+        } catch (Exception e) {
+            log.error("Ошибка при регистрации пользователя", e);
+            return false;
+        }
+    }
 }
