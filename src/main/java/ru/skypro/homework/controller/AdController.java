@@ -1,5 +1,6 @@
 package ru.skypro.homework.controller;
 
+import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -13,6 +14,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+
+import javax.validation.Valid;
 
 @Slf4j
 @CrossOrigin(origins = "http://localhost:3000")
@@ -59,15 +62,28 @@ public class AdController {
      * @param imageFile Опциональный файл изображения объявления.
      * @return ResponseEntity со статусом 201 Created и объектом созданного объявления {@link Ad}.
      */
-    @Operation(operationId = "addAd", summary = "Добавление объявления", tags = {"Объявления"})
+   /* @Operation(operationId = "addAd", summary = "Добавление объявления", tags = {"Объявления"})
     @ApiResponse(responseCode = "201", description = "Created", content = @Content(schema = @Schema(implementation = Ad.class)))
     @ApiResponse(responseCode = "401", description = "Unauthorized")
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<Ad> addAd(
-            @RequestPart("properties") CreateOrUpdateAd adDto,
-            @RequestPart(required = false, name = "image") MultipartFile imageFile) {
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)*/
+    @PostMapping(consumes = { MediaType.APPLICATION_JSON_VALUE, MediaType.MULTIPART_FORM_DATA_VALUE })
+   // @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity addAd(
+            @RequestPart("properties") @Valid CreateOrUpdateAd properties,
+            @RequestPart("image") MultipartFile image)
 
-        Ad createdAd = adService.addAd(adDto, imageFile);
+
+    /*public ResponseEntity<Ad> addAd(
+            @Parameter(description = "Данные объявления (заголовок, цена, описание)", required = true)
+           @RequestPart("properties") @Schema(type = "object") CreateOrUpdateAd properties,
+
+           // @ModelAttribute CreateOrUpdateAd adDto,
+
+            @Parameter(description = "Файл изображения (опционально)", required = false)
+           @RequestPart(value = "image", required = false) MultipartFile image){
+           // @RequestParam(required = false, name = "image") MultipartFile imageFile) */{
+
+        Ad createdAd = adService.addAd(properties, image);
         return ResponseEntity.status(201).body(createdAd);
     }
 

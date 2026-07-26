@@ -24,6 +24,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Пользователи")
 public class UserController {
 
+
+
     private final UserService userService;
 
     /**
@@ -96,11 +98,14 @@ public class UserController {
      * @return пустой ResponseEntity (200 OK) при успешной загрузке
      * @throws RuntimeException если произошла ошибка при сохранении файла
      */
+
     @Operation(operationId = "updateUserImage", summary = "Обновление аватара авторизованного пользователя", tags = {"Пользователи"})
     @ApiResponse(responseCode = "200", description = "OK")
     @ApiResponse(responseCode = "401", description = "Unauthorized")
     @PutMapping(value = "/me/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> updateUserImage(@RequestPart("image") MultipartFile imageFile) {
+    public ResponseEntity<?> updateUserImage(
+            @RequestPart("image")
+            MultipartFile imageFile) {
         try {
             userService.uploadAvatar(imageFile);
             return ResponseEntity.ok().build();
